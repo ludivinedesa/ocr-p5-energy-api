@@ -23,7 +23,6 @@ jobs:
       POSTGRES_PASSWORD: ocr_p5_password
       DATABASE_LOGGING_ENABLED: "false"
       RUN_DB_INTEGRATION_TESTS: "true"
-      API_KEY: test-api-key
 
     services:
       postgres:

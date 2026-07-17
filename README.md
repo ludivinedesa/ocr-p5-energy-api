@@ -36,7 +36,6 @@ Le projet couvre l’ensemble de la chaîne d’industrialisation d’un modèle
 ```text
 Client
   |
-  | X-API-Key
   v
 FastAPI
   |
@@ -62,7 +61,6 @@ Principaux composants :
 app/
 ├── main.py                     # Routes FastAPI
 ├── schemas.py                  # Schémas Pydantic
-├── security.py                 # Authentification X-API-Key
 ├── model_service.py            # Chargement et inférence du modèle
 ├── sample_service.py           # Exemple d’entrée aléatoire
 ├── database.py                 # Connexion PostgreSQL
@@ -125,36 +123,15 @@ La réponse de l’API contient également une priorité d’audit simplifiée, 
 | GET | `/health` | Public | Vérification de disponibilité |
 | GET | `/model-info` | Public | Métadonnées du modèle |
 | GET | `/sample-input` | Public | Exemple valide aléatoire |
-| POST | `/predict` | Clé API | Prédiction énergétique |
+| POST | `/predict` | Public | Prédiction énergétique |
 
 La documentation interactive est disponible sur `/docs`.
 
-### Authentification
+### Accès à l’API
 
-L’endpoint `POST /predict` exige une clé transmise dans l’en-tête HTTP :
+Les endpoints, y compris `POST /predict`, sont volontairement publics afin de faciliter la démonstration du modèle.
 
-```http
-X-API-Key: votre_cle
-```
-
-La clé est lue depuis la variable d’environnement `API_KEY`.
-
-- en local : valeur stockée dans `.env` ;
-- sur Hugging Face : valeur stockée dans les secrets du Space ;
-- dans les tests : valeur factice définie dans `tests/conftest.py` ;
-- aucune clé réelle n’est enregistrée dans Git.
-
-Une clé absente ou incorrecte retourne :
-
-```json
-{
-  "detail": "Invalid or missing API key."
-}
-```
-
-avec le statut HTTP `401`.
-
-Si aucune clé n’est configurée côté serveur, `/predict` retourne un statut `503` afin d’éviter de rendre accidentellement l’endpoint public.
+La sécurité du déploiement repose sur le secret `HF_TOKEN`, stocké dans GitHub Secrets et utilisé uniquement par GitHub Actions pour publier le projet sur Hugging Face. Ce token n’est jamais transmis aux utilisateurs de l’API.
 
 ### Exemple complet
 
@@ -172,7 +149,6 @@ Envoyer la prédiction :
 curl -s -X POST \
   "https://ldesa-ocr-p5-energy-api.hf.space/predict" \
   -H "Content-Type: application/json" \
-  -H "X-API-Key: $API_KEY" \
   --data-binary @/tmp/sample_input.json \
   | python3 -m json.tool
 ```
@@ -231,21 +207,9 @@ POSTGRES_DB=ocr_p5_energy
 POSTGRES_USER=ocr_p5_user
 POSTGRES_PASSWORD=change_me
 DATABASE_LOGGING_ENABLED=false
-API_KEY=replace_with_a_long_random_secret
 ```
 
 Le fichier `.env` est ignoré par Git. Il ne doit jamais être envoyé dans le dépôt.
-
-Pour générer une clé robuste :
-
-```bash
-python3 - <<'PY'
-import secrets
-print(secrets.token_urlsafe(32))
-PY
-```
-
-Copier ensuite la valeur dans `API_KEY` sans la publier.
 
 ### Lancer l’API sans PostgreSQL
 
@@ -474,7 +438,7 @@ Le workflow se trouve dans :
 5. initialise les tables ;
 6. insère la version du modèle ;
 7. exécute Flake8 sur `app`, `scripts` et `tests` ;
-8. exécute les 16 tests ;
+8. exécute les 14 tests ;
 9. génère les rapports XML et HTML de couverture ;
 10. publie les rapports comme artefacts du workflow.
 
@@ -490,7 +454,7 @@ Le workflow utilise le secret GitHub :
 HF_TOKEN
 ```
 
-La clé protégeant `/predict` n’est pas transférée par GitHub : elle est configurée directement comme secret `API_KEY` dans les paramètres du Space Hugging Face.
+Le secret `HF_TOKEN` est utilisé uniquement par GitHub Actions pour authentifier le déploiement vers Hugging Face. Il n’est jamais transmis aux utilisateurs de l’API.
 
 ## Environnements
 
@@ -503,7 +467,6 @@ La clé protégeant `/predict` n’est pas transférée par GitHub : elle est co
 
 ### Test
 
-- Pytest définit une clé factice ;
 - la base `ocr_p5_energy_test` est isolée ;
 - les tests peuvent détruire et recréer leurs données sans toucher au développement ;
 - GitHub Actions utilise un conteneur PostgreSQL temporaire.
@@ -511,26 +474,26 @@ La clé protégeant `/predict` n’est pas transférée par GitHub : elle est co
 ### Production
 
 - conteneur Docker sur Hugging Face Spaces ;
-- clé `API_KEY` stockée dans les secrets du Space ;
-- `HF_TOKEN` stocké dans GitHub Secrets ;
-- journalisation PostgreSQL désactivée par défaut tant qu’aucune base distante n’est configurée.
+- API publique sans clé utilisateur ;
+- `HF_TOKEN` stocké dans GitHub Secrets et utilisé uniquement pour le déploiement ;
+- journalisation PostgreSQL désactivée avec `DATABASE_LOGGING_ENABLED=false` ;
+- aucune base PostgreSQL distante n’est nécessaire, car l’interaction avec la base est réalisée localement conformément aux consignes du projet.
 
 ## Sécurité et gestion des accès
 
 Mesures appliquées :
 
-- protection de `/predict` avec `X-API-Key` ;
-- comparaison de secrets avec `hmac.compare_digest` ;
-- secrets stockés dans `.env`, GitHub Secrets et Hugging Face Secrets ;
+- API de démonstration volontairement publique ;
+- `HF_TOKEN` conservé dans GitHub Secrets pour sécuriser le déploiement ;
+- mot de passe PostgreSQL fourni par variable d’environnement locale ;
 - `.env` ignoré par Git ;
-- aucune clé réelle dans `.env.example` ;
-- réponses `401` pour clé absente ou invalide ;
-- réponse `503` si l’authentification serveur n’est pas configurée ;
+- aucune valeur secrète réelle dans `.env.example` ;
 - validation stricte des entrées avec Pydantic ;
 - contraintes, clés étrangères et transactions PostgreSQL ;
-- séparation entre base principale et base de test.
+- séparation entre base principale et base de test ;
+- déploiement conditionné au succès des tests et du lint.
 
-Le POC n’implémente pas de comptes utilisateurs ni de mots de passe. Le hachage de mots de passe n’est donc pas applicable. Pour une application multi-utilisateur, l’évolution attendue serait une authentification OAuth2/JWT, une gestion des rôles et une rotation automatisée des secrets.
+Le POC n’implémente pas de comptes utilisateurs ni de mots de passe. Le hachage de mots de passe n’est donc pas applicable. L’API reste publique afin de faciliter la démonstration du modèle. Dans une application réelle nécessitant un contrôle d’accès, une évolution possible serait une authentification OAuth2/JWT avec gestion des rôles.
 
 ## Besoins analytiques
 
@@ -551,9 +514,9 @@ Ces indicateurs permettraient à la fois de suivre l’usage technique de l’AP
 
 ## Limites et améliorations possibles
 
-- la clé API est un secret partagé et non une authentification nominative ;
-- la base PostgreSQL de développement est locale ;
-- la production Hugging Face ne journalise pas en base sans service PostgreSQL distant ;
+- l’API de démonstration est publique et ne comporte pas de limitation de débit ;
+- la base PostgreSQL et la journalisation sont utilisées localement ;
+- le déploiement Hugging Face exécute le modèle sans journalisation en base ;
 - la priorité d’audit est une règle simplifiée de POC ;
 - aucun tableau de bord n’est encore développé ;
 - un suivi de dérive du modèle pourrait être ajouté ;
