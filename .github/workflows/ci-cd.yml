@@ -131,25 +131,33 @@ jobs:
           python -m pip install --upgrade pip
           pip install -U huggingface_hub
 
-      - name: Deploy to Hugging Face Space
+      - name: Deploy to existing Hugging Face Space
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
-          hf upload ldesa/ocr-p5-energy-api . . \
-            --repo-type=space \
-            --token "$HF_TOKEN" \
-            --include "Dockerfile" \
-            --include ".dockerignore" \
-            --include "requirements.txt" \
-            --include "README.md" \
-            --include ".env.example" \
-            --include "app/**" \
-            --exclude "__pycache__/**" \
-            --exclude ".DS_Store" \
-            --exclude ".git/**" \
-            --exclude ".github/**" \
-            --exclude ".venv/**" \
-            --exclude "venv/**" \
-            --exclude "tests/**" \
-            --exclude "logs/**" \
-            --commit-message "Deploy API from GitHub Actions"
+          git clone \
+            "https://ldesa:${HF_TOKEN}@huggingface.co/spaces/ldesa/ocr-p5-energy-api" \
+            hf-space
+
+          rm -rf hf-space/app
+
+          cp Dockerfile hf-space/
+          cp .dockerignore hf-space/
+          cp requirements.txt hf-space/
+          cp README.md hf-space/
+          cp .env.example hf-space/
+          cp -R app hf-space/
+
+          cd hf-space
+
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+
+          git add --all
+
+          if git diff --cached --quiet; then
+            echo "No deployment changes detected."
+          else
+            git commit -m "Deploy API from GitHub Actions"
+            git push origin main
+          fi
