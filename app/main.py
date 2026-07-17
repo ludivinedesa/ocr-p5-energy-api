@@ -1,6 +1,6 @@
 import logging
 
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 
 from app.config import DATABASE_LOGGING_ENABLED
 from app.model_service import load_metadata, predict_energy
@@ -10,7 +10,6 @@ from app.prediction_repository import (
     save_prediction_result,
 )
 from app.sample_service import get_random_sample_input
-from app.security import require_api_key
 from app.schemas import BuildingFeatures, PredictionResponse
 
 
@@ -55,7 +54,6 @@ def sample_input():
 @app.post(
     "/predict",
     response_model=PredictionResponse,
-    dependencies=[Depends(require_api_key)],
 )
 def predict(features: BuildingFeatures):
     """
